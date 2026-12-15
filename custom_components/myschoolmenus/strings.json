@@ -1,0 +1,17 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a MySchoolMenus menu",
+        "description": "Open your school's menu on myschoolmenus.com. The page URL contains .../organizations/ORG_ID/.../menus/MENU_ID. Add one entry per menu (e.g. elementary lunch, middle school lunch, breakfast).",
+        "data": {
+          "name": "Friendly name",
+          "organization_id": "Organization (district) ID",
+          "menu_id": "Menu ID"
+        }
+      }
+    },
+    "error": { "cannot_connect": "Couldn't fetch that menu. Double-check the two IDs." },
+    "abort": { "already_configured": "That menu is already set up." }
+  }
+}
