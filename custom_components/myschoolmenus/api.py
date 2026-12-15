@@ -165,6 +165,8 @@ def _parse_day(entry: dict | None) -> DayMenu | None:
     current: str | None = None
     first_category: str | None = None
     in_sides = False
+    marker_in_first = False  # "Served With" inside the first (special) category
+    other_items: list[str] = []
     for item in setting.get("current_display") or []:
         kind = item.get("type")
         name = (item.get("name") or "").strip()
@@ -174,24 +176,35 @@ def _parse_day(entry: dict | None) -> DayMenu | None:
         if kind == "category":
             current = name
             menu.categories.setdefault(current, [])
-            if first_category is None:
-                first_category = current
             continue
         if kind not in ("recipe", "text"):
             continue
         if kind == "text" and lowered in SIDES_MARKERS:
             in_sides = True
+            # a marker before any food, or inside the special, belongs to the special
+            if first_category is None or current == first_category:
+                marker_in_first = True
             continue
         if kind == "text" and lowered in IGNORED_TEXT:
             continue
         cat = current or "Menu"
         if first_category is None:
+            # the special is the first category that actually holds food,
+            # not an empty heading that some menus start with
             first_category = cat
         menu.categories.setdefault(cat, []).append(name)
         if cat == first_category and not in_sides:
             menu.entrees.append(name)
-        else:
+        elif cat == first_category:
             menu.sides.append(name)
+        else:
+            other_items.append(name)
+
+    # If the special has its own "Served With" list, the other categories are
+    # alternates and standing options (cold entree, fruit, milk), not its sides.
+    # Without that label, fall back to treating them as sides.
+    if not marker_in_first:
+        menu.sides.extend(other_items)
 
     # drop empty categories
     menu.categories = {k: v for k, v in menu.categories.items() if v}
