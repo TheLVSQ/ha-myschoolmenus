@@ -1,11 +1,14 @@
 {
   "domain": "myschoolmenus",
   "name": "MySchoolMenus",
-  "codeowners": [],
+  "codeowners": [
+    "@TheLVSQ"
+  ],
   "config_flow": true,
-  "documentation": "https://www.myschoolmenus.com/",
+  "documentation": "https://github.com/TheLVSQ/ha-myschoolmenus",
   "integration_type": "service",
   "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/TheLVSQ/ha-myschoolmenus/issues",
   "requirements": [],
   "version": "0.1.0"
 }
