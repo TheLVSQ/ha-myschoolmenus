@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import DayMenu, MySchoolMenusClient, MySchoolMenusError, mark_everyday_items
+from .api import DayMenu, MySchoolMenusClient, MySchoolMenusError, mark_everyday_items, reclassify_unlabeled_days
 from .const import DOMAIN, UPDATE_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
@@ -22,7 +22,14 @@ class MySchoolMenusCoordinator(DataUpdateCoordinator[dict[date, DayMenu]]):
     async def _async_update_data(self) -> dict[date, DayMenu]:
         today = dt_util.now().date()
         nxt_year, nxt_month = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
+        prv_year, prv_month = (today.year - 1, 12) if today.month == 1 else (today.year, today.month - 1)
         data: dict[date, DayMenu] = {}
+        try:
+            # last month is only reference: its labeled days teach which items
+            # are sides on days the menu editors didn't label
+            data.update(await self.client.async_get_month(prv_year, prv_month))
+        except MySchoolMenusError as err:
+            _LOGGER.debug("Previous month not available: %s", err)
         try:
             data.update(await self.client.async_get_month(today.year, today.month))
         except MySchoolMenusError as err:
@@ -32,6 +39,7 @@ class MySchoolMenusCoordinator(DataUpdateCoordinator[dict[date, DayMenu]]):
             data.update(await self.client.async_get_month(nxt_year, nxt_month))
         except MySchoolMenusError as err:
             _LOGGER.debug("Next month not available yet: %s", err)
+        reclassify_unlabeled_days(data)
         mark_everyday_items(data)
         return data
 

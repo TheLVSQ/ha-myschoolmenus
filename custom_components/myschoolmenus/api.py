@@ -36,6 +36,8 @@ class DayMenu:
     entrees: list[str] = field(default_factory=list)
     sides: list[str] = field(default_factory=list)
     everyday: list[str] = field(default_factory=list)  # set by mark_everyday_items
+    special_category: str | None = None  # first category that holds food
+    labeled: bool = False  # special used "With"/"Served With"/"Choice of"
     note: str | None = None  # e.g. "No School - Teacher In-Service"
 
     @property
@@ -61,10 +63,12 @@ class DayMenu:
             return self.note or "No school"
         entrees = self.todays_entrees or self.entrees
         sides = self.todays_sides
-        if not entrees and not sides:
+        if not self.items:
             return "No menu"
-        text = " or ".join(entrees) or ", ".join(sides)
-        if entrees and sides:
+        # the district sometimes forgets to enter the entree; say so rather
+        # than present the syrup cup as lunch
+        text = " or ".join(entrees) or NOT_LISTED
+        if sides:
             text += " with " + ", ".join(sides)
         return _truncate(text)
 
@@ -74,7 +78,9 @@ class DayMenu:
         if self.no_school:
             return self.note or "No school"
         entrees = self.todays_entrees or self.entrees
-        return _truncate(" or ".join(entrees)) if entrees else self.summary
+        if entrees:
+            return _truncate(" or ".join(entrees))
+        return NOT_LISTED if self.items else "No menu"
 
     def summary_for(self, mode: str) -> str:
         return self.summary if mode == "entree_sides" else self.entree_summary
@@ -87,11 +93,48 @@ class DayMenu:
         return "\n".join(lines)
 
 
+NOT_LISTED = "Main entr\u00e9e not listed"
+
+
 def _truncate(text: str, limit: int = MAX_STATE_LEN) -> str:
     if len(text) <= limit:
         return text
     cut = text[: limit - 1].rsplit(", ", 1)[0]
     return cut + "\u2026"
+
+
+def reclassify_unlabeled_days(days: dict[date, DayMenu]) -> None:
+    """Sort out days where the special lists entree and sides with no label.
+
+    e.g. "Breaded Chicken Drumstick, Mashed Potatoes, Poultry Gravy, Corn" or a
+    'Lunch Entree' category that mixes the day's entrees with the standing cold
+    sandwiches. Other days in the same data show what those items are: anything
+    listed after a "With" label is a side, anything listed outside the special's
+    category (cold entrees, vegetables...) is not the day's entree.
+    """
+    known_sides: set[str] = set()
+    known_other: set[str] = set()
+    for m in days.values():
+        if m.labeled:
+            known_sides.update(m.sides)
+        for cat, items in m.categories.items():
+            if cat != m.special_category:
+                known_other.update(items)
+
+    for m in days.values():
+        if m.labeled or len(m.entrees) < 2:
+            continue
+        entrees: list[str] = []
+        sides: list[str] = []
+        for item in m.entrees:
+            if item in known_other:
+                continue  # an alternate or standing option; stays in categories
+            if item in known_sides or sides:
+                sides.append(item)  # entree comes first, so the rest are sides
+            else:
+                entrees.append(item)
+        if entrees:  # otherwise keep what we had rather than show nothing
+            m.entrees, m.sides = entrees, sides
 
 
 def mark_everyday_items(days: dict[date, DayMenu]) -> None:
@@ -173,23 +216,30 @@ def _parse_day(entry: dict | None) -> DayMenu | None:
         if kind == "category":
             current = name
             menu.categories.setdefault(current, [])
+            if first_category is None:
+                # the special is the first category, even if the district left
+                # it empty that day (then the state says so instead of guessing)
+                first_category = current
+                menu.special_category = current
             continue
         if kind not in ("recipe", "text"):
             continue
         if kind == "text" and lowered in CHOICE_TEXT:
             if menu.entrees:  # "Drumstick, Choice of: Mashed Potatoes, Corn"
                 in_sides = True
+                menu.labeled = True
             continue
         if kind == "text" and lowered in SIDES_MARKERS:
             in_sides = True
+            if first_category is None or current == first_category:
+                menu.labeled = True
             continue
         if kind == "text" and lowered in IGNORED_TEXT:
             continue
         cat = current or "Menu"
-        if first_category is None:
-            # the special is the first category that actually holds food,
-            # not an empty heading that some menus start with
+        if first_category is None:  # menu with no category headings at all
             first_category = cat
+            menu.special_category = cat
         menu.categories.setdefault(cat, []).append(name)
         if cat == first_category and not in_sides:
             menu.entrees.append(name)

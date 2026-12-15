@@ -1,4 +1,5 @@
-"""Parser tests against a real month (Tuscarawas Valley elementary lunch, Dec 2026)."""
+"""Parser tests against real menus: Tuscarawas Valley elementary and junior
+high lunch, Nov 2026 - Jan 2027 (fetched from the public API)."""
 import json
 from datetime import date
 
@@ -8,15 +9,39 @@ from conftest import FIXTURES
 
 ENTREE_ONLY = "entree"
 FULL = "entree_sides"
+MONTHS = ("2026_11", "2026_12", "2027_01")
+
+
+def load(api, school):
+    """Parse three months together, the way the coordinator does."""
+    days = {}
+    for month in MONTHS:
+        raw = json.loads((FIXTURES / f"{school}_{month}.json").read_text())
+        days.update({m.day: m for m in (api._parse_day(e) for e in raw["data"]) if m})
+    api.reclassify_unlabeled_days(days)
+    api.mark_everyday_items(days)
+    return days
+
+
+@pytest.fixture(scope="module")
+def elementary(api):
+    return load(api, "elementary")
+
+
+@pytest.fixture(scope="module")
+def junior_high(api):
+    return load(api, "junior_high")
+
 
 # date: (entree-only state, entree + sides state)
-EXPECTED = {
+ELEMENTARY = {
     "2026-12-01": ("Loaded Nachos", "Loaded Nachos with Romaine & Iceberg Lettuce Mix, Salsa Dipping Cup"),
     "2026-12-02": ("Pepperoni Pizza or Cheese Pizza", "Pepperoni Pizza or Cheese Pizza"),
     "2026-12-03": ("Johnny Marzetti Pasta", "Johnny Marzetti Pasta with Garlic Bread"),
     "2026-12-04": ("French Toast Sticks", "French Toast Sticks with Potato Starz, Maple Syrup Cup"),
     "2026-12-07": ("Boneless Chicken Wings", "Boneless Chicken Wings with Soft Pretzel Sticks"),
     "2026-12-08": ("Walking Tacos with Doritos", "Walking Tacos with Doritos"),
+    # "Choice of" after the entree introduces the sides
     "2026-12-10": ("Breaded Chicken Drumstick",
                    "Breaded Chicken Drumstick with Mashed Potatoes, Corn, Poultry Gravy, Dinner Roll"),
     "2026-12-11": ("Fresh Local Cheeseburger on Whole Grain Bun or Hamburger",
@@ -27,44 +52,67 @@ EXPECTED = {
     "2026-12-17": ("Chicken Pot Pie", "Chicken Pot Pie with Lunch Lady Noodles"),
     "2026-12-18": ("Philly Cheesesteak", "Philly Cheesesteak with Seasoned Crinkle Fries"),
     "2026-12-21": ("Winter Break", "Winter Break"),
+    "2027-01-18": ("MLK Day", "MLK Day"),
+    # district data mistakes: entree missing from the special's category
+    "2026-11-13": ("Main entrée not listed", "Main entrée not listed with Potato Starz, Maple Syrup Cup"),
+    "2026-11-17": ("Main entrée not listed", "Main entrée not listed"),
+}
+
+JUNIOR_HIGH = {
+    "2026-12-01": ("Loaded Nachos",
+                   "Loaded Nachos with Romaine & Iceberg Lettuce Mix, Sour Cream, Salsa Dipping Cup"),
+    "2026-12-16": ("Holiday Ham",
+                   "Holiday Ham with Cornbread Stuffing, Poultry Gravy, Dinner Roll, Cherry Pie Fluff"),
+    # unlabeled: sides learned from labeled drumstick days in November
+    "2026-12-10": ("Breaded Chicken Drumstick",
+                   "Breaded Chicken Drumstick with Mashed Potatoes, Poultry Gravy, Corn, Dinner Roll"),
+    # unlabeled: entree first, so everything after a known side is a side
+    "2026-11-18": ("Roasted Turkey",
+                   "Roasted Turkey with Mashed Potatoes, Poultry Gravy, Pumpkin Pie Fluff, Dinner Roll"),
+    # 'Lunch Entree' mixes the day's entrees with the standing cold sandwiches
+    "2027-01-04": ("Chicken Patty Sandwich or Spicy Chicken Patty Sandwich",
+                   "Chicken Patty Sandwich or Spicy Chicken Patty Sandwich"),
 }
 
 
-@pytest.fixture(scope="module")
-def december(api):
-    raw = json.loads((FIXTURES / "tusky_valley_elem_2026_12.json").read_text())
-    days = {m.day: m for m in (api._parse_day(e) for e in raw["data"]) if m}
-    api.mark_everyday_items(days)
-    return days
-
-
-@pytest.mark.parametrize("day,expected", EXPECTED.items())
-def test_states(december, day, expected):
-    m = december[date.fromisoformat(day)]
+@pytest.mark.parametrize("day,expected", ELEMENTARY.items())
+def test_elementary(elementary, day, expected):
+    m = elementary[date.fromisoformat(day)]
     assert (m.summary_for(ENTREE_ONLY), m.summary_for(FULL)) == expected
 
 
-def test_alternates_never_leak_into_state(december):
-    alternates = {"Turkey Bacon Ranch Wrap", "Turkey & Cheese Sub Sandwich", "Veggie Pizza Wrap",
-                  "Italian Sub Sandwich with Heartzel Pretzels", "Assorted Uncrustable Combo Meals",
-                  "1% White Milk", "Fresh Garden Side Salad"}
-    for m in december.values():
-        for alt in alternates:
-            assert alt not in m.summary_for(FULL), (m.day, alt)
+@pytest.mark.parametrize("day,expected", JUNIOR_HIGH.items())
+def test_junior_high(junior_high, day, expected):
+    m = junior_high[date.fromisoformat(day)]
+    assert (m.summary_for(ENTREE_ONLY), m.summary_for(FULL)) == expected
 
 
-def test_everyday_items(december):
-    everyday = set(december[date(2026, 12, 16)].everyday)
+STANDING = {
+    "Turkey Bacon Ranch Wrap", "Turkey & Cheese Sub Sandwich", "Veggie Pizza Wrap",
+    "Italian Sub Sandwich with Heartzel Pretzels", "Assorted Uncrustable Combo Meals",
+    "Salad Bar", "1% White Milk", "Fresh Garden Side Salad", "Assorted Veggie Cups",
+}
+
+
+@pytest.mark.parametrize("school", ["elementary", "junior_high"])
+def test_standing_items_never_in_state(request, school):
+    for m in request.getfixturevalue(school).values():
+        for item in STANDING:
+            assert item not in m.summary_for(FULL), (school, m.day, item)
+
+
+@pytest.mark.parametrize("school", ["elementary", "junior_high"])
+def test_states_fit_home_assistant(request, school):
+    for m in request.getfixturevalue(school).values():
+        assert 0 < len(m.summary_for(FULL)) <= 255, (school, m.day)
+
+
+def test_everyday_items(elementary):
+    everyday = set(elementary[date(2026, 12, 16)].everyday)
     assert {"Assorted Uncrustable Combo Meals", "1% White Milk", "Condiment Variety"} <= everyday
     assert "Holiday Ham" not in everyday
 
 
-def test_winter_break(december):
-    m = december[date(2026, 12, 24)]
+def test_winter_break(elementary):
+    m = elementary[date(2026, 12, 24)]
     assert m.no_school and m.note == "Winter Break"
-
-
-def test_every_school_day_has_an_entree(december):
-    for m in december.values():
-        if not m.no_school:
-            assert m.entrees, m.day
