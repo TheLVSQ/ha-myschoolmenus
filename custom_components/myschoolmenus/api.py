@@ -12,6 +12,7 @@ from collections import Counter
 
 from .const import (
     API_BASE,
+    CHOICE_TEXT,
     EVERYDAY_MIN_DAYS,
     EVERYDAY_SHARE,
     IGNORED_TEXT,
@@ -58,10 +59,8 @@ class DayMenu:
         """e.g. 'Holiday Ham with Seasoned Green Beans, Dinner Roll'."""
         if self.no_school:
             return self.note or "No school"
-        entrees, sides = self.todays_entrees, self.todays_sides
-        if not entrees and not sides:
-            # everything was an everyday item; fall back to the full list
-            entrees, sides = self.entrees, self.sides
+        entrees = self.todays_entrees or self.entrees
+        sides = self.todays_sides
         if not entrees and not sides:
             return "No menu"
         text = " or ".join(entrees) or ", ".join(sides)
@@ -165,8 +164,6 @@ def _parse_day(entry: dict | None) -> DayMenu | None:
     current: str | None = None
     first_category: str | None = None
     in_sides = False
-    marker_in_first = False  # "Served With" inside the first (special) category
-    other_items: list[str] = []
     for item in setting.get("current_display") or []:
         kind = item.get("type")
         name = (item.get("name") or "").strip()
@@ -179,11 +176,12 @@ def _parse_day(entry: dict | None) -> DayMenu | None:
             continue
         if kind not in ("recipe", "text"):
             continue
+        if kind == "text" and lowered in CHOICE_TEXT:
+            if menu.entrees:  # "Drumstick, Choice of: Mashed Potatoes, Corn"
+                in_sides = True
+            continue
         if kind == "text" and lowered in SIDES_MARKERS:
             in_sides = True
-            # a marker before any food, or inside the special, belongs to the special
-            if first_category is None or current == first_category:
-                marker_in_first = True
             continue
         if kind == "text" and lowered in IGNORED_TEXT:
             continue
@@ -197,14 +195,10 @@ def _parse_day(entry: dict | None) -> DayMenu | None:
             menu.entrees.append(name)
         elif cat == first_category:
             menu.sides.append(name)
-        else:
-            other_items.append(name)
 
-    # If the special has its own "Served With" list, the other categories are
-    # alternates and standing options (cold entree, fruit, milk), not its sides.
-    # Without that label, fall back to treating them as sides.
-    if not marker_in_first:
-        menu.sides.extend(other_items)
+    # Sides come only from the special's own category. Other categories are
+    # alternates and standing options (cold entree, fruit, milk); they stay in
+    # `categories`. (Pulling them in as sides produced "Pizza with Turkey Sub".)
 
     # drop empty categories
     menu.categories = {k: v for k, v in menu.categories.items() if v}

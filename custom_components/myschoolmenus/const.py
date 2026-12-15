@@ -11,11 +11,15 @@ MODE_ENTREE = "entree"
 MODE_ENTREE_SIDES = "entree_sides"
 DEFAULT_STATE_MODE = MODE_ENTREE
 
-API_BASE = "https://www.myschoolmenus.com/api"
+# myschoolmenus.com now 301-redirects here
+API_BASE = "https://menus.healthepro.com/api"
 UPDATE_INTERVAL = timedelta(hours=6)
 
 # Filler text the menu editors insert between items (never food)
-IGNORED_TEXT = {"choice of", "or", "and", "&", "or choose"}
+IGNORED_TEXT = {"or", "and", "&", "or choose"}
+# "Choice of" before any food introduces alternative entrees (ignored);
+# after an entree it introduces the sides, e.g. "Drumstick, Choice of: Corn..."
+CHOICE_TEXT = {"choice of", "choose", "choose one", "your choice of"}
 # Labels that separate the entree from its sides, e.g. "Served With"
 SIDES_MARKERS = {"served with", "with", "sides", "side dishes", "served with:", "with:"}
 
