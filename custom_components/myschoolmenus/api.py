@@ -8,7 +8,7 @@ from datetime import date
 
 import aiohttp
 
-from .const import API_BASE, IGNORED_TEXT
+from .const import API_BASE, IGNORED_TEXT, SIDES_MARKERS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -23,6 +23,8 @@ class DayMenu:
 
     day: date
     categories: dict[str, list[str]] = field(default_factory=dict)
+    entrees: list[str] = field(default_factory=list)
+    sides: list[str] = field(default_factory=list)
     note: str | None = None  # e.g. "No School - Teacher In-Service"
 
     @property
@@ -35,13 +37,15 @@ class DayMenu:
 
     @property
     def summary(self) -> str:
-        """Short text: the first category's items (usually the entrees)."""
+        """e.g. 'Holiday Ham with Seasoned Green Beans, Dinner Roll'."""
         if self.no_school:
             return self.note or "No school"
-        if not self.categories:
+        if not self.entrees and not self.sides:
             return "No menu"
-        first = next(iter(self.categories.values()))
-        return " / ".join(first) if first else "No menu"
+        text = " or ".join(self.entrees) or ", ".join(self.sides)
+        if self.entrees and self.sides:
+            text += " with " + ", ".join(self.sides)
+        return text
 
     @property
     def description(self) -> str:
@@ -107,18 +111,35 @@ def _parse_day(entry: dict | None) -> DayMenu | None:
         menu.note = days_off.get("description") or "No school"
 
     current: str | None = None
+    first_category: str | None = None
+    in_sides = False
     for item in setting.get("current_display") or []:
         kind = item.get("type")
         name = (item.get("name") or "").strip()
         if not name:
             continue
+        lowered = name.lower().rstrip(":").strip()
         if kind == "category":
             current = name
             menu.categories.setdefault(current, [])
-        elif kind in ("recipe", "text"):
-            if kind == "text" and name.lower() in IGNORED_TEXT:
-                continue
-            menu.categories.setdefault(current or "Menu", []).append(name)
+            if first_category is None:
+                first_category = current
+            continue
+        if kind not in ("recipe", "text"):
+            continue
+        if kind == "text" and lowered in SIDES_MARKERS:
+            in_sides = True
+            continue
+        if kind == "text" and lowered in IGNORED_TEXT:
+            continue
+        cat = current or "Menu"
+        if first_category is None:
+            first_category = cat
+        menu.categories.setdefault(cat, []).append(name)
+        if cat == first_category and not in_sides:
+            menu.entrees.append(name)
+        else:
+            menu.sides.append(name)
 
     # drop empty categories
     menu.categories = {k: v for k, v in menu.categories.items() if v}

@@ -10,5 +10,7 @@ CONF_NAME = "name"
 API_BASE = "https://www.myschoolmenus.com/api"
 UPDATE_INTERVAL = timedelta(hours=6)
 
-# Filler text the menu editors insert between items
-IGNORED_TEXT = {"choice of", "or", "and", "&"}
+# Filler text the menu editors insert between items (never food)
+IGNORED_TEXT = {"choice of", "or", "and", "&", "or choose"}
+# Labels that separate the entree from its sides, e.g. "Served With"
+SIDES_MARKERS = {"served with", "with", "sides", "side dishes", "served with:", "with:"}

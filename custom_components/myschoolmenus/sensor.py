@@ -61,6 +61,8 @@ class MenuSensor(CoordinatorEntity[MySchoolMenusCoordinator], SensorEntity):
         return {
             "date": m.day.isoformat(),
             "categories": m.categories,
+            "entrees": m.entrees,
+            "sides": m.sides,
             "items": m.items,
             "note": m.note,
             "no_school": m.no_school,
