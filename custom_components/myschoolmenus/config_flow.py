@@ -3,11 +3,23 @@ from __future__ import annotations
 
 import voluptuous as vol
 from homeassistant import config_entries
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
 from .api import MySchoolMenusClient, MySchoolMenusError
-from .const import CONF_MENU_ID, CONF_NAME, CONF_ORG_ID, DOMAIN
+from .const import (
+    CONF_MENU_ID,
+    CONF_NAME,
+    CONF_ORG_ID,
+    CONF_STATE_MODE,
+    DEFAULT_STATE_MODE,
+    DOMAIN,
+    MODE_ENTREE,
+    MODE_ENTREE_SIDES,
+)
+
+STATE_MODES = {MODE_ENTREE: "Entrée only", MODE_ENTREE_SIDES: "Entrée + sides"}
 
 SCHEMA = vol.Schema(
     {
@@ -37,3 +49,23 @@ class MySchoolMenusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             else:
                 return self.async_create_entry(title=user_input[CONF_NAME], data=user_input)
         return self.async_show_form(step_id="user", data_schema=SCHEMA, errors=errors)
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return MySchoolMenusOptionsFlow()
+
+
+class MySchoolMenusOptionsFlow(config_entries.OptionsFlow):
+    """Settings > Devices & Services > MySchoolMenus > Configure."""
+
+    async def async_step_init(self, user_input=None):
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        current = self.config_entry.options.get(CONF_STATE_MODE, DEFAULT_STATE_MODE)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {vol.Required(CONF_STATE_MODE, default=current): vol.In(STATE_MODES)}
+            ),
+        )

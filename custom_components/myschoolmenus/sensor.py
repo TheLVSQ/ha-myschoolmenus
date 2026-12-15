@@ -11,7 +11,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from .api import DayMenu
-from .const import CONF_NAME, DOMAIN
+from .const import CONF_NAME, CONF_STATE_MODE, DEFAULT_STATE_MODE, DOMAIN
 from .coordinator import MySchoolMenusCoordinator
 
 
@@ -31,6 +31,7 @@ class MenuSensor(CoordinatorEntity[MySchoolMenusCoordinator], SensorEntity):
     def __init__(self, coord, entry: ConfigEntry, which: str, label: str) -> None:
         super().__init__(coord)
         self._which = which
+        self._mode = entry.options.get(CONF_STATE_MODE, DEFAULT_STATE_MODE)
         self._attr_name = label
         self._attr_unique_id = f"{entry.unique_id}_{which}"
         self._attr_device_info = {
@@ -51,7 +52,7 @@ class MenuSensor(CoordinatorEntity[MySchoolMenusCoordinator], SensorEntity):
     @property
     def native_value(self) -> str:
         m = self._menu()
-        return m.summary[:255] if m else "No menu"
+        return m.summary_for(self._mode) if m else "No menu"
 
     @property
     def extra_state_attributes(self) -> dict:
@@ -60,6 +61,7 @@ class MenuSensor(CoordinatorEntity[MySchoolMenusCoordinator], SensorEntity):
             return {}
         return {
             "date": m.day.isoformat(),
+            "full_menu": m.summary,
             "categories": m.categories,
             "entrees": m.todays_entrees or m.entrees,
             "sides": m.todays_sides,

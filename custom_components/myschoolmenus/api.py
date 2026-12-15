@@ -70,6 +70,17 @@ class DayMenu:
         return _truncate(text)
 
     @property
+    def entree_summary(self) -> str:
+        """Just the main dish(es), e.g. 'Holiday Ham'."""
+        if self.no_school:
+            return self.note or "No school"
+        entrees = self.todays_entrees or self.entrees
+        return _truncate(" or ".join(entrees)) if entrees else self.summary
+
+    def summary_for(self, mode: str) -> str:
+        return self.summary if mode == "entree_sides" else self.entree_summary
+
+    @property
     def description(self) -> str:
         lines = [f"{cat}: {', '.join(items)}" for cat, items in self.categories.items() if items]
         if self.note:

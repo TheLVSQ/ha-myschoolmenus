@@ -11,7 +11,22 @@
         }
       }
     },
-    "error": { "cannot_connect": "Couldn't fetch that menu. Double-check the two IDs." },
-    "abort": { "already_configured": "That menu is already set up." }
+    "error": {
+      "cannot_connect": "Couldn't fetch that menu. Double-check the two IDs."
+    },
+    "abort": {
+      "already_configured": "That menu is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "MySchoolMenus settings",
+        "description": "Choose what the sensor state and calendar event title show. The full menu is always in the sensor's attributes.",
+        "data": {
+          "state_mode": "State shows"
+        }
+      }
+    }
   }
 }
