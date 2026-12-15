@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import DayMenu, MySchoolMenusClient, MySchoolMenusError
+from .api import DayMenu, MySchoolMenusClient, MySchoolMenusError, mark_everyday_items
 from .const import DOMAIN, UPDATE_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
@@ -32,6 +32,7 @@ class MySchoolMenusCoordinator(DataUpdateCoordinator[dict[date, DayMenu]]):
             data.update(await self.client.async_get_month(nxt_year, nxt_month))
         except MySchoolMenusError as err:
             _LOGGER.debug("Next month not available yet: %s", err)
+        mark_everyday_items(data)
         return data
 
     def next_school_day(self, after: date) -> DayMenu | None:

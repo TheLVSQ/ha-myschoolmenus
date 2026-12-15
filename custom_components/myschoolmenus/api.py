@@ -8,7 +8,16 @@ from datetime import date
 
 import aiohttp
 
-from .const import API_BASE, IGNORED_TEXT, SIDES_MARKERS
+from collections import Counter
+
+from .const import (
+    API_BASE,
+    EVERYDAY_MIN_DAYS,
+    EVERYDAY_SHARE,
+    IGNORED_TEXT,
+    MAX_STATE_LEN,
+    SIDES_MARKERS,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -25,6 +34,7 @@ class DayMenu:
     categories: dict[str, list[str]] = field(default_factory=dict)
     entrees: list[str] = field(default_factory=list)
     sides: list[str] = field(default_factory=list)
+    everyday: list[str] = field(default_factory=list)  # set by mark_everyday_items
     note: str | None = None  # e.g. "No School - Teacher In-Service"
 
     @property
@@ -36,16 +46,28 @@ class DayMenu:
         return [i for items in self.categories.values() for i in items]
 
     @property
+    def todays_entrees(self) -> list[str]:
+        return [i for i in self.entrees if i not in self.everyday]
+
+    @property
+    def todays_sides(self) -> list[str]:
+        return [i for i in self.sides if i not in self.everyday]
+
+    @property
     def summary(self) -> str:
         """e.g. 'Holiday Ham with Seasoned Green Beans, Dinner Roll'."""
         if self.no_school:
             return self.note or "No school"
-        if not self.entrees and not self.sides:
+        entrees, sides = self.todays_entrees, self.todays_sides
+        if not entrees and not sides:
+            # everything was an everyday item; fall back to the full list
+            entrees, sides = self.entrees, self.sides
+        if not entrees and not sides:
             return "No menu"
-        text = " or ".join(self.entrees) or ", ".join(self.sides)
-        if self.entrees and self.sides:
-            text += " with " + ", ".join(self.sides)
-        return text
+        text = " or ".join(entrees) or ", ".join(sides)
+        if entrees and sides:
+            text += " with " + ", ".join(sides)
+        return _truncate(text)
 
     @property
     def description(self) -> str:
@@ -53,6 +75,25 @@ class DayMenu:
         if self.note:
             lines.insert(0, self.note)
         return "\n".join(lines)
+
+
+def _truncate(text: str, limit: int = MAX_STATE_LEN) -> str:
+    if len(text) <= limit:
+        return text
+    cut = text[: limit - 1].rsplit(", ", 1)[0]
+    return cut + "\u2026"
+
+
+def mark_everyday_items(days: dict[date, DayMenu]) -> None:
+    """Flag items that show up on most school days (milk, standing sandwich...)."""
+    school_days = [m for m in days.values() if m.items]
+    if len(school_days) < EVERYDAY_MIN_DAYS:
+        return
+    counts = Counter(i for m in school_days for i in set(m.items))
+    threshold = EVERYDAY_SHARE * len(school_days)
+    everyday = {i for i, c in counts.items() if c >= threshold}
+    for m in days.values():
+        m.everyday = [i for i in m.items if i in everyday]
 
 
 class MySchoolMenusClient:

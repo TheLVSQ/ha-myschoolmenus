@@ -14,3 +14,9 @@ UPDATE_INTERVAL = timedelta(hours=6)
 IGNORED_TEXT = {"choice of", "or", "and", "&", "or choose"}
 # Labels that separate the entree from its sides, e.g. "Served With"
 SIDES_MARKERS = {"served with", "with", "sides", "side dishes", "served with:", "with:"}
+
+# An item served on at least this share of school days is an "everyday" item
+# (milk, the standing sandwich, fruit cup...), not part of the day's special.
+EVERYDAY_SHARE = 0.6
+EVERYDAY_MIN_DAYS = 5  # need this many school days before judging
+MAX_STATE_LEN = 255
