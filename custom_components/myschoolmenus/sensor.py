@@ -1,12 +1,13 @@
 """Sensors: today's menu and next school day's menu."""
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
@@ -39,6 +40,17 @@ class MenuSensor(CoordinatorEntity[MySchoolMenusCoordinator], SensorEntity):
             "name": entry.data[CONF_NAME],
             "manufacturer": "MySchoolMenus",
         }
+
+    async def async_added_to_hass(self) -> None:
+        """Roll over at midnight instead of waiting for the next 6-hour poll."""
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_track_time_change(self.hass, self._handle_midnight, hour=0, minute=0, second=0)
+        )
+
+    @callback
+    def _handle_midnight(self, _now: datetime) -> None:
+        self.async_write_ha_state()
 
     def _menu(self) -> DayMenu | None:
         today = dt_util.now().date()

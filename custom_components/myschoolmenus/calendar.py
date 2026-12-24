@@ -54,5 +54,10 @@ class MenuCalendar(CoordinatorEntity[MySchoolMenusCoordinator], CalendarEntity):
         return None
 
     async def async_get_events(self, hass, start_date: datetime, end_date: datetime) -> list[CalendarEvent]:
-        s, e = start_date.date(), end_date.date()
-        return [_event(m, self._mode) for m in self._days() if s <= m.day <= e]
+        # end_date is exclusive: a range ending at midnight must not include that day
+        start, end = dt_util.as_local(start_date), dt_util.as_local(end_date)
+        return [
+            _event(m, self._mode)
+            for m in self._days()
+            if m.day + timedelta(days=1) > start.date() and dt_util.start_of_local_day(m.day) < end
+        ]
